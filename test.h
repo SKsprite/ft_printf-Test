@@ -19,6 +19,8 @@
 # define DEFAULT_TIMEOUT 10
 
 extern int	g_case_failures;
+/* Differences from glibc in behaviour the C standard leaves undefined. */
+extern int	g_case_undefined;
 
 /* VERBOSE from the environment: 0, 1 (-v) or 2 (-vv). */
 int		verbosity(void);
@@ -32,6 +34,13 @@ const char	*show(const void *buf, size_t n);
 void	run_case(const char *name, void (*fn)(void));
 int		finish(const char *func_name);
 void	report_fail(const char *file, int line, const char *fmt, ...)
+		__attribute__((format(printf, 3, 4)));
+/*
+** Like report_fail, but for a difference the C standard allows (undefined
+** behaviour): the case ends as [--] instead of [KO], unless something in it
+** also failed.
+*/
+void	report_undefined(const char *file, int line, const char *fmt, ...)
 		__attribute__((format(printf, 3, 4)));
 void	report_note(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 

@@ -8,18 +8,25 @@
 #define GREEN "\033[32m"
 #define RED "\033[31m"
 #define YELLOW "\033[33m"
+#define CYAN "\033[36m"
 #define RESET "\033[0m"
 
 /* Exit status a case uses to report itself as skipped. */
 #define SKIP_STATUS 77
+/* Exit status of a case whose only differences are undefined behaviour. */
+#define UNDEF_STATUS 78
 
 /* Longest escaped buffer show() prints (bytes shown at -vv). */
 #define SHOW_MAX 4000
 
 int			g_case_failures = 0;
+int			g_case_undefined = 0;
+/* Messages reported in this case (failures and undefined differences). */
+static long	g_case_reports = 0;
 static int	g_passed = 0;
 static int	g_failed = 0;
 static int	g_skipped = 0;
+static int	g_undef = 0;
 /* Set by run_case() before each fork: the child's stderr is a tmpfile. */
 static int	g_err_color = 0;
 
@@ -143,24 +150,42 @@ static int	case_timeout(void)
 	return (DEFAULT_TIMEOUT);
 }
 
+static void	vreport(const char *color, const char *file, int line,
+				const char *fmt, va_list ap)
+{
+	g_case_reports++;
+	if (g_case_reports > max_reported())
+	{
+		if (g_case_reports == max_reported() + 1)
+			fprintf(stderr, "      %s-> %s... more differences in this case "
+				"suppressed%s\n", ecol(color), ecol(RESET),
+				verbosity() < 2 ? " (-v / -vv show more)" : "");
+		return ;
+	}
+	fprintf(stderr, "      %s-> %s%s:%d: ", ecol(color), ecol(RESET), file,
+		line);
+	vfprintf(stderr, fmt, ap);
+	fprintf(stderr, "\n");
+}
+
 void	report_fail(const char *file, int line, const char *fmt, ...)
 {
 	va_list	ap;
 
 	g_case_failures++;
-	if (g_case_failures > max_reported())
-	{
-		if (g_case_failures == max_reported() + 1)
-			fprintf(stderr, "      %s-> %s... more failures in this case "
-				"suppressed%s\n", ecol(RED), ecol(RESET),
-				verbosity() < 2 ? " (-v / -vv show more)" : "");
-		return ;
-	}
-	fprintf(stderr, "      %s-> %s%s:%d: ", ecol(RED), ecol(RESET), file, line);
 	va_start(ap, fmt);
-	vfprintf(stderr, fmt, ap);
+	vreport(RED, file, line, fmt, ap);
 	va_end(ap);
-	fprintf(stderr, "\n");
+}
+
+void	report_undefined(const char *file, int line, const char *fmt, ...)
+{
+	va_list	ap;
+
+	g_case_undefined++;
+	va_start(ap, fmt);
+	vreport(CYAN, file, line, fmt, ap);
+	va_end(ap);
 }
 
 /* A detail line under the last failure (hidden once failures are capped). */
@@ -168,7 +193,7 @@ void	report_note(const char *fmt, ...)
 {
 	va_list	ap;
 
-	if (g_case_failures > max_reported())
+	if (g_case_reports > max_reported())
 		return ;
 	fprintf(stderr, "         ");
 	va_start(ap, fmt);
@@ -332,10 +357,14 @@ void	run_case(const char *name, void (*fn)(void))
 			dup2(fileno(errf), STDERR_FILENO);
 		alarm((unsigned int)case_timeout());
 		g_case_failures = 0;
+		g_case_undefined = 0;
+		g_case_reports = 0;
 		fn();
 		fflush(stdout);
 		fflush(stderr);
-		_exit(g_case_failures ? 1 : 0);
+		if (g_case_failures)
+			_exit(1);
+		_exit(g_case_undefined ? UNDEF_STATUS : 0);
 	}
 	close(fds[1]);
 	details = slurp(fds[0]);
@@ -350,6 +379,12 @@ void	run_case(const char *name, void (*fn)(void))
 	{
 		g_skipped++;
 		printf("  " YELLOW "[SKIP]" RESET " %s\n", name);
+	}
+	else if (WIFEXITED(status) && WEXITSTATUS(status) == UNDEF_STATUS)
+	{
+		g_undef++;
+		printf("  " CYAN "[--]" RESET " %s " CYAN "-> differs from glibc "
+			"(undefined in C, not a KO)" RESET "\n", name);
 	}
 	else
 	{
@@ -380,6 +415,8 @@ int	finish(const char *func_name)
 {
 	printf("%s%s: %d/%d passed" RESET, g_failed ? RED : GREEN, func_name,
 		g_passed, g_passed + g_failed);
+	if (g_undef)
+		printf(CYAN " (%d undefined differ from glibc)" RESET, g_undef);
 	if (g_skipped)
 		printf(YELLOW " (%d skipped)" RESET, g_skipped);
 	printf("\n\n");

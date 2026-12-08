@@ -225,6 +225,7 @@ void	compare_report(const char *file, int line, const char *desc,
 			int exp_ret, int got_ret)
 {
 	int		same_out;
+	int		broken;
 	size_t	leaks;
 	size_t	off;
 
@@ -233,13 +234,21 @@ void	compare_report(const char *file, int line, const char *desc,
 	hook_release();
 	same_out = g_cap_len[0] == g_cap_len[1]
 		&& memcmp(g_cap[0], g_cap[1], g_cap_len[0]) == 0;
-	if (same_out && exp_ret == got_ret && leaks == 0
-		&& (got_ret < 0 || (size_t)got_ret == g_cap_len[1]))
+	/*
+	** A leak or a return value that is not the byte count is a bug whatever
+	** the format. A different output or return value than glibc is only a
+	** [--] when the behaviour is undefined in C.
+	*/
+	broken = leaks != 0 || (got_ret >= 0 && (size_t)got_ret != g_cap_len[1]);
+	if (same_out && exp_ret == got_ret && !broken)
 		return ;
 	g_compare_failures++;
-	report_fail(file, line, "ft_printf(%s)%s", desc,
-		g_undefined ? "   (undefined in C: expected is what glibc printf does)"
-		: "");
+	if (g_undefined && !broken)
+		report_undefined(file, line, "ft_printf(%s)   (undefined in C: "
+			"differs from glibc printf, not a KO)", desc);
+	else
+		report_fail(file, line, "ft_printf(%s)%s", desc, g_undefined
+			? "   (undefined in C, but this is a bug either way)" : "");
 	if (!same_out)
 	{
 		off = first_difference();

@@ -227,6 +227,11 @@ ft_printf: bonus: 20/21 passed
 - **[KO] ... -> SEGFAULT / ABORT / TIMEOUT**: the case crashed or hung, e.g.
   `%s` with `NULL` dereferenced. Each case runs in its own process, so the
   other cases still run.
+- **[--]**: a case about behaviour the C standard leaves undefined, where
+  `ft_printf` wrote something different from glibc's `printf`, or returned
+  something different. It is still compared, and every difference is shown
+  like a KO, but it doesn't fail the suite. The suite line counts these:
+  `ft_printf: bonus: 20/20 passed (1 undefined differ from glibc)`.
 - **[!!]**: a warning from the checks.
 
 A sweep case (`sweep %d: ...`) runs thousands of comparisons, and it shows
@@ -280,10 +285,11 @@ precision 0, a negative precision (as if there were none), `%*.*d`, several
 - no label: the C standard defines the output, and it must match `printf`.
 - **(undefined)**: the standard leaves it undefined (`%k`, `#` on `%d`,
   `0` on `%s`, a precision on `%c`, flags in the wrong order, an argument of
-  the wrong size). It is still compared **strictly** with glibc, and a
-  difference is a normal `[KO]`. The message adds
-  `(undefined in C: expected is what glibc printf does)`, so you know the
-  subject doesn't require it. Strict testers check these.
+  the wrong size). It is still compared with glibc, and every difference
+  is shown, but a different output or return value gives `[--]`, not
+  `[KO]`: the subject doesn't require it. A leak, a crash, a timeout, or a
+  return value that isn't the number of bytes written is still a `[KO]`,
+  because those are bugs whatever the format.
 - **(defensive)**: things the subject doesn't ask for: `ft_printf(NULL)`, a
   failing `write`, `malloc` failing.
 - **(extra)**: the `*` suite, which the subject doesn't ask for.

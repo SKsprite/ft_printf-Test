@@ -44,7 +44,9 @@ void	compare_report(const char *file, int line, const char *desc,
 /*
 ** undefined_case(): the comparisons that follow, in this case, are about
 ** behaviour the C standard leaves undefined. They are still compared
-** strictly with glibc; failure messages say so.
+** with glibc and every difference is shown, but a different output or
+** return value makes the case [--] instead of [KO]. A leak, or a return
+** value that is not the number of bytes written, is still a [KO].
 */
 void	undefined_case(void);
 
